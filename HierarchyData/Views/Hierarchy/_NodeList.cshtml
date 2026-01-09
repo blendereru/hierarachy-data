@@ -1,0 +1,20 @@
+@model IEnumerable<HierarchyData.DTOs.HierarchyNodeDto>
+
+@foreach (var item in Model)
+{
+    <li class="tree-node" data-id="@item.Id">
+        <div class="node-row">
+            <span class="toggle">+</span>
+            <span class="node-title">@item.Name</span>
+            <div class="node-actions">
+                <button class="action-btn">⋮</button>
+                <div class="dropdown">
+                    <div class="add-action" data-id="@item.Id">Добавить дочерний</div>
+                    <div class="edit-action" data-id="@item.Id" data-name="@item.Name" data-parent="@item.ParentId">Редактировать</div>
+                    <div class="delete-action" data-id="@item.Id">Удалить</div>
+                </div>
+            </div>
+        </div>
+        <ul class="children" data-loaded="false"></ul>
+    </li>
+}

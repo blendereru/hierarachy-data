@@ -1,0 +1,260 @@
+@model HierarchyData.DTOs.HierarchyRootResponseDto
+@{
+    Layout = null;
+}
+
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="utf-8" />
+    <title>Иерархическое представление</title>
+    <link rel="stylesheet" href="~/css/hierarchy.css" />
+</head>
+<body>
+    <div class="container">
+        <h2>Иерархическое представление данных</h2>
+        <button id="addRootNode" class="btn btn-success">Добавить корневой элемент</button>
+        
+        <div class="tree-container">
+            <ul class="tree-root">
+                @foreach (var item in Model.Items)
+                {
+                    <li class="tree-node" data-id="@item.Id">
+                        <div class="node-row">
+                            @if(item.HasChildren)
+                            {
+                                <span class="toggle">+</span>
+                            }
+                            <span class="node-title">@item.Name</span>
+                            <div class="node-actions">
+                                <button class="action-btn">⋮</button>
+                                <div class="dropdown">
+                                    <div class="add-action" data-id="@item.Id">Добавить дочерний</div>
+                                    <div class="edit-action" data-id="@item.Id" data-name="@item.Name" data-parent="@item.ParentId">Редактировать</div>
+                                    <div class="delete-action" data-id="@item.Id">Удалить</div>
+                                </div>
+                            </div>
+                        </div>
+                        <!-- Children container -->
+                        <ul class="children" data-loaded="false"></ul>
+                    </li>
+                }
+            </ul>
+        </div>
+    </div>
+
+    <!-- Модальное окно -->
+    <div id="nodeModal" class="modal">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h3 id="modalTitle">Добавить элемент</h3>
+                <span class="close">&times;</span>
+            </div>
+            <div class="modal-body">
+                <input type="hidden" id="nodeId" />
+                
+                <div class="form-group">
+                    <label for="nodeName">Наименование *</label>
+                    <input type="text" id="nodeName" class="form-control" placeholder="Введите название" />
+                </div>
+                
+                <div class="form-group">
+                    <label for="nodeParent">Родительский элемент</label>
+                    <select id="nodeParent" class="form-control">
+                        <option value="">-- Корневой элемент --</option>
+                    </select>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button id="saveNode" class="btn btn-primary">Сохранить</button>
+                <button id="cancelNode" class="btn btn-secondary">Отмена</button>
+            </div>
+        </div>
+    </div>
+
+    <script src="https://code.jquery.com/jquery-3.6.0.min.js"></script>
+    <script>
+        $(document).ready(function() {
+            console.log('Hierarchy page loaded');
+
+            let currentEditingId = null;
+            let currentParentId = null;
+
+            // Load parent options for select dropdown
+            function loadParentOptions(excludeId = null) {
+                $.ajax({
+                    url: '/Hierarchy/GetAllForSelect',
+                    method: 'GET',
+                    success: function(data) {
+                        const select = $('#nodeParent');
+                        select.empty();
+                        select.append('<option value="">-- Корневой элемент --</option>');
+                        data.forEach(function(item) {
+                            if (item.id !== excludeId) {
+                                select.append(`<option value="${item.id}">${item.name}</option>`);
+                            }
+                        });
+                    },
+                    error: function() {
+                        console.error('Ошибка загрузки списка элементов');
+                    }
+                });
+            }
+            
+            $('#addRootNode').on('click', function() {
+                openModal('add', null, null);
+            });
+            
+            $(document).on('click', '.add-action', function(e) {
+                e.stopPropagation();
+                const parentId = $(this).data('id');
+                openModal('add', null, parentId);
+            });
+            
+            $(document).on('click', '.edit-action', function(e) {
+                e.stopPropagation();
+                const nodeId = $(this).data('id');
+                const nodeName = $(this).data('name');
+                const parentId = $(this).data('parent');
+                openModal('edit', nodeId, parentId, nodeName);
+            });
+
+            function openModal(mode, nodeId, parentId, nodeName = '') {
+                if (mode === 'add') {
+                    $('#modalTitle').text(parentId ? 'Добавить дочерний элемент' : 'Добавить корневой элемент');
+                    $('#nodeId').val('');
+                    $('#nodeName').val('');
+                    currentEditingId = null;
+                    currentParentId = parentId || null;
+
+                    loadParentOptions();
+                    if (parentId) {
+                        setTimeout(() => $('#nodeParent').val(parentId), 100);
+                    }
+                } else if (mode === 'edit') {
+                    $('#modalTitle').text('Редактировать элемент');
+                    $('#nodeId').val(nodeId);
+                    $('#nodeName').val(nodeName);
+                    currentEditingId = nodeId;
+                    currentParentId = parentId;
+
+                    loadParentOptions(nodeId);
+                    if (parentId) {
+                        setTimeout(() => $('#nodeParent').val(parentId), 100);
+                    }
+                }
+
+                $('#nodeModal').addClass('show');
+                $('#nodeName').focus();
+            }
+
+            function closeModal() {
+                $('#nodeModal').removeClass('show');
+                $('#nodeName').val('');
+                $('#nodeParent').val('');
+                currentEditingId = null;
+                currentParentId = null;
+            }
+
+            $('.close, #cancelNode').on('click', closeModal);
+
+            $('#nodeModal').on('click', function(e) {
+                if (e.target === this) closeModal();
+            });
+
+            $('#saveNode').on('click', function() {
+                const nodeName = $('#nodeName').val().trim();
+                const parentId = $('#nodeParent').val() || null;
+
+                if (!nodeName) {
+                    alert('Пожалуйста, введите наименование элемента');
+                    return;
+                }
+
+                const url = currentEditingId ? '/Hierarchy/Edit' : '/Hierarchy/Create';
+                const data = currentEditingId
+                    ? { Id: currentEditingId, Name: nodeName, ParentId: parentId }
+                    : { Name: nodeName, ParentId: parentId };
+
+                $.ajax({
+                    url: url,
+                    method: 'POST',
+                    data: data,
+                    success: function() {
+                        closeModal();
+                        location.reload();
+                    },
+                    error: function(xhr) {
+                        alert('Ошибка при сохранении: ' + (xhr.responseText || 'Неизвестная ошибка'));
+                    }
+                });
+            });
+
+            $(document).on('click', '.delete-action', function(e) {
+                e.stopPropagation();
+                const nodeId = $(this).data('id');
+
+                if (confirm('Вы уверены, что хотите удалить этот элемент и все его дочерние элементы?')) {
+                    $.ajax({
+                        url: '/Hierarchy/Delete',
+                        method: 'POST',
+                        data: { Id: nodeId },
+                        success: function() {
+                            location.reload();
+                        },
+                        error: function(xhr) {
+                            alert('Ошибка при удалении: ' + (xhr.responseText || 'Неизвестная ошибка'));
+                        }
+                    });
+                }
+            });
+
+            // Toggle children visibility
+            $(document).on('click', '.toggle', function(e) {
+                e.stopPropagation();
+                const toggle = $(this);
+                const li = toggle.closest('.tree-node');
+                const children = li.find('> .children');
+
+                if (!children.length) return;
+
+                const isLoaded = children.attr('data-loaded') === 'true';
+
+                if (!isLoaded) {
+                    const nodeId = li.data('id');
+                    $.ajax({
+                        url: '/Hierarchy/GetChildren',
+                        method: 'GET',
+                        data: { parentId: nodeId },
+                        success: function(html) {
+                            children.html(html);
+                            children.attr('data-loaded', 'true');
+                            children.addClass('visible');
+
+                            // Update toggles for child nodes: remove + for leaf nodes
+                            children.find('.tree-node').each(function() {
+                                const child = $(this);
+                                if (!child.data('haschildren')) {
+                                    child.find('> .node-row > .toggle').remove();
+                                }
+                            });
+
+                            toggle.text('−');
+                        },
+                        error: function() {
+                            alert('Ошибка при загрузке дочерних элементов');
+                        }
+                    });
+                } else {
+                    children.toggleClass('visible');
+                    toggle.text(children.hasClass('visible') ? '−' : '+');
+                }
+            });
+
+            $('#nodeName').on('keypress', function(e) {
+                if (e.which === 13) $('#saveNode').click();
+            });
+        });
+    </script>
+</body>
+</html>
